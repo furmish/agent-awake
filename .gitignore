@@ -1,0 +1,4 @@
+/dist/
+/agent-awake
+/*.exe
+.DS_Store
