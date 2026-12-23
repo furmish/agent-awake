@@ -120,3 +120,25 @@ func TestSleeper(t *testing.T) {
 		time.Sleep(15 * time.Second)
 	}
 }
+
+func TestCustomAdapter(t *testing.T) {
+	sandbox(t)
+	cfg := filepath.Join(root, "adapters.json")
+	if err := atomicWrite(cfg, []byte(`{"myagent":{"path":".myagent/settings.json","format":"nested","start":"Begin","stop":"Done Error"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := configure("install", []string{"myagent"}); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(home, ".myagent", "settings.json")
+	b, err := os.ReadFile(file)
+	if err != nil || !bytes.Contains(b, []byte(" hook myagent start")) || bytes.Count(b, []byte(" hook myagent stop")) != 2 {
+		t.Fatal(string(b), err)
+	}
+	if err := configure("uninstall", []string{"myagent"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("managed file remained")
+	}
+}

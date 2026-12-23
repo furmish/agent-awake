@@ -9,7 +9,9 @@
     $exe = Join-Path $tmp $name
     try {
         Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $exe
-        $list = (Invoke-RestMethod -Uri "$base/checksums.txt")
+        $checksums = Join-Path $tmp "checksums.txt"
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $checksums
+        $list = Get-Content -Raw -LiteralPath $checksums
         $row = $list -split "`n" | Where-Object { ($_ -split '\s+')[1] -eq $name }
         if (!$row -or (Get-FileHash -Algorithm SHA256 $exe).Hash -ne ($row -split '\s+')[0]) {
             throw 'Agent Awake checksum mismatch'

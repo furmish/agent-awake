@@ -21,3 +21,8 @@ jobs:
       - run: go test -v ./...
       - run: go build -o ./dist/agent-awake.exe .
       - run: python tests/smoke.py
+      - name: Validate PowerShell installer syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $null = [scriptblock]::Create((Get-Content -Raw ./install.ps1))
