@@ -206,6 +206,9 @@ func plan(n string, a adapter, add bool) ([]change, error) {
 	}
 	e := stage(target, func(b []byte) ([]byte, error) {
 		if len(b) > 0 && !bytes.HasPrefix(b, []byte("// Managed by Agent Awake (furmish/agent-awake)")) {
+			if !add {
+				return b, nil
+			}
 			return nil, errors.New("plugin path already in use")
 		}
 		if add {
@@ -234,6 +237,9 @@ func plan(n string, a adapter, add bool) ([]change, error) {
 				return []byte(s), nil
 			}
 			if !add {
+				if strings.Contains(s, "agent-awake begin") || strings.Contains(s, filepath.ToSlash(target)) {
+					return nil, errors.New("edited DeepSeek block; check profile before removing plugin")
+				}
 				return b, nil
 			}
 			if strings.Contains(s, "local-agent-awake") {
@@ -245,7 +251,7 @@ func plan(n string, a adapter, add bool) ([]change, error) {
 					continue
 				}
 				if t == "[]" {
-					s = strings.Replace(s, "[]", "", 1)
+					s = strings.Replace(s, line, "", 1)
 				} else if !strings.HasPrefix(t, "- ") {
 					return nil, errors.New("expected YAML list")
 				}

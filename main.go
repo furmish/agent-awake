@@ -93,11 +93,16 @@ func dispatch(a []string) error {
 	return errors.New(help)
 }
 func dir() string { return filepath.Join(root, "active") }
-func session(r io.Reader) (string, error) {
+func session(r io.Reader, adapter ...string) (string, error) {
 	var x map[string]any
 	dec := json.NewDecoder(io.LimitReader(r, 32<<20))
 	if e := dec.Decode(&x); e != nil {
 		return "", e
+	}
+	if len(adapter) > 0 && adapter[0] == "codex" && x["hook_event_name"] == "SubagentStop" {
+		if agent, ok := x["agent_id"].(string); ok && agent != "" {
+			return agent, nil
+		}
 	}
 	for _, k := range []string{"conversation_id", "session_id", "sessionId", "sessionID", "conversationId", "trajectory_id", "id"} {
 		if s, ok := x[k].(string); ok && s != "" {
@@ -110,7 +115,7 @@ func hook(name, action string, r io.Reader) error {
 	if !valid.MatchString(name) {
 		return errors.New("invalid adapter")
 	}
-	id, e := session(r)
+	id, e := session(r, name)
 	if e != nil {
 		return e
 	}
@@ -127,6 +132,18 @@ func hook(name, action string, r io.Reader) error {
 	}
 	// Each new start supersedes only the previous lease for this session.
 	pid := owner()
+	if prev, err := os.ReadFile(path); err == nil {
+		var previous, worker int
+		var timestamp int64
+		side, _ := os.ReadFile(path + fmt.Sprintf(".%x", sha256.Sum256(prev)))
+		fmt.Sscanf(string(side), "%d", &worker)
+		if count, _ := fmt.Sscanf(string(prev), "%d:%d", &previous, &timestamp); count == 2 && previous == pid && worker > 1 && alive(worker) {
+			now := time.Now()
+			if os.Chtimes(path, now, now) == nil {
+				return nil
+			}
+		}
+	}
 	token := fmt.Sprintf("%d:%d", pid, time.Now().UnixNano())
 	if e = atomicWrite(path, []byte(token), 0600); e != nil {
 		return e
@@ -164,6 +181,10 @@ func watch(key, token string) error {
 		return nil
 	}
 	defer clear(path, token)
+	side := path + fmt.Sprintf(".%x", sha256.Sum256([]byte(token)))
+	if err := atomicWrite(side, []byte(fmt.Sprint(os.Getpid())), 0600); err == nil {
+		defer os.Remove(side)
+	}
 	var pid int
 	var stamp int64
 	if _, e := fmt.Sscanf(token, "%d:%d", &pid, &stamp); e != nil {
@@ -188,6 +209,10 @@ func watch(key, token string) error {
 		case <-done:
 			return nil
 		case <-timer.C:
+			if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) < ttl {
+				timer.Reset(ttl - time.Since(info.ModTime()))
+				continue
+			}
 			return nil
 		case <-tick.C:
 			if !same(path, token) {

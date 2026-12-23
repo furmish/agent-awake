@@ -18,9 +18,16 @@ with tempfile.TemporaryDirectory() as temp:
         sp.run([executable, *args], env=env, input=json.dumps({"session_id": session}),
                text=True, timeout=15, check=True)
     def leases():
-        return list((root / "active").glob("codex-*"))
+        return [f for f in (root / "active").glob("codex-*") if "." not in f.name]
     run("install", "all")
+    hooks = json.loads((home / ".codex/hooks.json").read_text())["hooks"]
+    cmd = hooks["UserPromptSubmit"][0]["hooks"][0]["command"]
+    sp.run(cmd, shell=True, input='{"session_id":"test"}', env=env, text=True, check=True)
+    time.sleep(0.7)
+    assert len(leases()) == 1
+    token = leases()[0].read_text()
     run("hook", "codex", "start")
+    assert leases()[0].read_text() == token
     run("hook", "codex", "start", session="parallel")
     time.sleep(1.6)
     assert len(leases()) == 2, leases()

@@ -64,3 +64,4 @@ func exited(pid int) <-chan struct{} {
 	}()
 	return ch
 }
+func alive(pid int) bool { return unix.Kill(pid, 0) == nil }
